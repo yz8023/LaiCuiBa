@@ -131,7 +131,6 @@ jobs:
     needs: preflight
     runs-on: ubuntu-latest
     env:
-      GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=5000"
       VERSION: ${{ needs.preflight.outputs.version }}
     steps:
       - uses: actions/checkout@v6
@@ -179,6 +178,18 @@ jobs:
 
       - name: Enable Android
         run: flutter config --enable-android
+
+      # The 429 in CI comes from the Flutter SDK included build ':gradle',
+      # which has its own repositories and never sees the main build's
+      # pluginManagement block. An init script is the only way to prepend a
+      # mirror to both builds; init.d is picked up by every Gradle invocation,
+      # including the one flutter build starts internally, so no build command
+      # has to change. The file is not named *.gradle.kts, so the cache key
+      # below stays valid.
+      - name: Configure Gradle dependency mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp android/ci-mirror.init.gradle "$HOME/.gradle/init.d/ci-mirror.gradle"
 
       # APKs must share one signing identity with local builds: Android blocks
       # upgrades when the certificate changes. The keystore is never committed;

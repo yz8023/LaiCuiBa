@@ -1,0 +1,14 @@
+// Maven Central rate-limits GitHub Actions' shared egress IP and answers 429
+// for Kotlin artifacts. The failing resolution in CI is the Flutter SDK's
+// included build ':gradle', which resolves kotlin-stdlib with its own
+// repositories and does not inherit the main build's pluginManagement block.
+//
+// An init script is the only place that reaches both the main build and the
+// included build. beforeSettings (Gradle 8+) prepends the mirror ahead of
+// google()/mavenCentral() so throttled artifacts are fetched from the mirror
+// first; artifacts missing from the mirror still fall back to upstream.
+def mirrorUrl = 'https://maven.aliyun.com/repository/public'
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories.maven { url = mirrorUrl }
+    settings.dependencyResolutionManagement.repositories.maven { url = mirrorUrl }
+}
