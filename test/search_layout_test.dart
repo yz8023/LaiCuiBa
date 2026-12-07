@@ -238,4 +238,62 @@ void main() {
     );
   });
 
+  group('站点 chip 过滤空结果', () {
+    Widget hostWithGroups(AppStore store, List<SpiderSearchSite> groups) {
+      final search = LcbSearch(
+        sitesProvider: (_) => const [],
+        realSearchStream: (keyword, {strict = false}) async* {
+          for (final group in groups) {
+            yield group;
+          }
+        },
+        canReachSource: () => true,
+      );
+      search.setQuery('测试');
+      search.submit();
+      return StoreScope(
+        store: store,
+        child: LcbSearchScope(
+          search: search,
+          child: const MaterialApp(home: Scaffold(body: SearchPage())),
+        ),
+      );
+    }
+
+    testWidgets('无结果的站点不生成 chip，有结果的站点保留', (tester) async {
+      final store = await storeWithLayout('preset2');
+      await tester.pumpWidget(
+        hostWithGroups(store, const [
+          SpiderSearchSite(site: '空站点甲', items: []),
+          SpiderSearchSite(
+            site: '有结果',
+            items: [MediaItem(id: '1', title: '片1')],
+          ),
+          SpiderSearchSite(site: '空站点乙', items: []),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('site-chip-有结果')), findsOneWidget);
+      expect(find.byKey(const ValueKey('site-chip-空站点甲')), findsNothing);
+      expect(find.byKey(const ValueKey('site-chip-空站点乙')), findsNothing);
+    });
+
+    testWidgets('全部空结果时走无结果空态，不显示任何站点 chip', (tester) async {
+      final store = await storeWithLayout('preset2');
+      await tester.pumpWidget(
+        hostWithGroups(store, const [
+          SpiderSearchSite(site: '空站点甲', items: []),
+          SpiderSearchSite(site: '空站点乙', items: []),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      // 全部站点都空 → outcome.isEmpty → 走「没有找到相关影视」空态，
+      // 整个 chip 行都不渲染，自然不会出现「站点 0」。
+      expect(find.text('没有找到相关影视'), findsOneWidget);
+      expect(find.textContaining('空站点'), findsNothing);
+      expect(find.byKey(const ValueKey('site-expand-toggle')), findsNothing);
+    });
+  });
 }

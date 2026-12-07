@@ -334,6 +334,11 @@ class LcbSearch extends ChangeNotifier {
     final hits = <SearchHit>[];
     final summaries = <SearchSiteSummary>[];
     for (final group in groups) {
+      // A site that answered with no matches must not surface as a `站点 0`
+      // chip. Filtering here covers every upstream path (spider, CMS, script,
+      // local library) in one place; those paths legitimately emit empty
+      // groups to distinguish "searched, nothing found" from "never searched".
+      if (group.items.isEmpty) continue;
       summaries.add(
         SearchSiteSummary(site: group.site, count: group.items.length),
       );
