@@ -84,7 +84,7 @@ class ResourcesPage extends StatelessWidget {
           list = ScrollConfiguration(
             behavior: ScrollConfiguration.of(
               context,
-            ).copyWith(scrollbars: false),
+            ).copyWith(scrollbars: true),
             child: ReorderableListView(
               padding: padding,
               header: searchBar,
@@ -121,7 +121,7 @@ class ResourcesPage extends StatelessWidget {
           list = ScrollConfiguration(
             behavior: ScrollConfiguration.of(
               context,
-            ).copyWith(scrollbars: false),
+            ).copyWith(scrollbars: true),
             child: ListView(padding: padding, children: children),
           );
         }
@@ -804,7 +804,7 @@ class FavoritesPage extends StatelessWidget {
         : store.visibleFavorites.where((e) => e.title.contains(query)).toList();
 
     return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: true),
       child: visible.isEmpty
           ? Center(
               child: Transform.translate(
@@ -1070,7 +1070,7 @@ class HistoryPage extends StatelessWidget {
         if (store.historyGrid && !store.historySelecting) {
           return ScrollConfiguration(
             behavior: ScrollConfiguration.of(context)
-                .copyWith(scrollbars: false),
+                .copyWith(scrollbars: true),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final pad = LcbMetrics.pagePaddingFor(constraints.maxWidth);
@@ -1100,7 +1100,7 @@ class HistoryPage extends StatelessWidget {
           );
         }
         return ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: true),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final pad = LcbMetrics.pagePaddingFor(constraints.maxWidth);

@@ -165,10 +165,11 @@ ThemeData buildBclTheme({
       labelSmall: body(11, FontWeight.w500, LcbColors.textSecondary, spacing: 0.4),
     ),
     scrollbarTheme: ScrollbarThemeData(
-      thickness: WidgetStateProperty.all(6),
-      radius: const Radius.circular(3),
-      thumbColor: WidgetStateProperty.all(const Color(0x33000000)),
-      crossAxisMargin: 2,
+      // Deliberately wider than the platform default for easier dragging;
+      // radius, color and margin still follow Flutter's desktop defaults
+      // (the original's native bar). The thumb fades in while scrolling,
+      // matching the original's on-demand scrollbar.
+      thickness: WidgetStateProperty.all(12),
     ),
   );
 }

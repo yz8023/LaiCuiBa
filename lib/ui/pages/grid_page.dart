@@ -289,7 +289,7 @@ class _GridPageState extends State<GridPage> {
         }
 
         return ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: true),
           child: CustomScrollView(
             controller: _scroll,
             slivers: [

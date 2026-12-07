@@ -514,7 +514,7 @@ class _SettingsPageState extends State<SettingsPage> {
           }
           return ScrollConfiguration(
             behavior: ScrollConfiguration.of(context)
-                .copyWith(scrollbars: false),
+                .copyWith(scrollbars: true),
             child: ListView(
               padding: EdgeInsets.fromLTRB(
                 LcbMetrics.settingsPaddingFor(width),
