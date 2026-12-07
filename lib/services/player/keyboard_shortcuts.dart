@@ -24,6 +24,11 @@ enum PlayerShortcut {
 
 /// 物理按键按位置识别：[LogicalKeyboardKey] 不会被输入法切换成别的字符，
 /// 所以中文输入法开着时方向键与 P 依然有效。
+///
+/// TV 遥控器的确认键用 [LogicalKeyboardKey.select]（OK 键）走播放/暂停，
+/// 与 `isActivateKey` 的「外壳导航确认」语义分开：播放器不需要把 K 当确认。
+/// Enter 故意不绑——播放页内有面板输入框，全局 Enter 会被抢走（同外壳
+/// RemoteNavFocus 不绑确认键的理由）。
 PlayerShortcut? playerShortcutFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.arrowUp) return PlayerShortcut.volumeUp;
   if (key == LogicalKeyboardKey.arrowDown) return PlayerShortcut.volumeDown;
@@ -31,6 +36,7 @@ PlayerShortcut? playerShortcutFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.arrowRight) return PlayerShortcut.seekForward;
   if (key == LogicalKeyboardKey.keyP) return PlayerShortcut.miniWindow;
   if (key == LogicalKeyboardKey.space) return PlayerShortcut.togglePlay;
+  if (key == LogicalKeyboardKey.select) return PlayerShortcut.togglePlay;
   return null;
 }
 
@@ -46,6 +52,7 @@ Map<ShortcutActivator, PlayerShortcut> get playerShortcutBindings =>
       SingleActivator(LogicalKeyboardKey.arrowRight): PlayerShortcut.seekForward,
       SingleActivator(LogicalKeyboardKey.keyP): PlayerShortcut.miniWindow,
       SingleActivator(LogicalKeyboardKey.space): PlayerShortcut.togglePlay,
+      SingleActivator(LogicalKeyboardKey.select): PlayerShortcut.togglePlay,
     };
 
 /// 老板键：Ctrl+Alt+H。
@@ -87,5 +94,7 @@ Map<ShortcutActivator, PlayerShortcut> shortcutBindingsFor({
         PlayerShortcut.seekForward,
     mini: PlayerShortcut.miniWindow,
     const SingleActivator(LogicalKeyboardKey.space): PlayerShortcut.togglePlay,
+    const SingleActivator(LogicalKeyboardKey.select):
+        PlayerShortcut.togglePlay,
   };
 }

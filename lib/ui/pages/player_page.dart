@@ -3,11 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show DeviceOrientation, SystemChrome, SystemUiMode;
+    show DeviceOrientation, LogicalKeyboardKey, SystemChrome, SystemUiMode;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../core/platform_info.dart';
 import '../../core/store_scope.dart';
 import '../../models/models.dart';
 import '../../services/ai/ai_repair.dart';
@@ -59,10 +60,11 @@ import '../widgets/subtitle_panel.dart';
 import 'package:lai_cui_ba/ui/widgets/remote_dialog_scope.dart';
 
 /// 窗口管理（最小化 / 最大化 / 全屏 / 小窗 / 关闭）是桌面专属能力，
-/// `window_manager` 在 Android 没有 MethodChannel 实现，调用会抛
-/// MissingPluginException。抽成顶层函数是为了在 widget 测试（恒为桌面）
-/// 里也能注入 Android 分支验证不触碰窗口接口。
-bool playerDesktopWindowing() => !Platform.isAndroid;
+/// `window_manager` 在 Android/iOS/Web 没有 MethodChannel 实现，调用会抛
+/// MissingPluginException。改为从 [detectLcbPlatform] 的能力白名单派生，
+/// 取代旧的 `!Platform.isAndroid`——后者把 iOS/Web 也当桌面。函数保留，
+/// 便于在 widget 测试里注入平台验证不触碰窗口接口。
+bool playerDesktopWindowing() => detectLcbPlatform().windowManagement;
 
 /// 全屏的平台分派：桌面改窗口边框，Android 隐藏系统栏。抽出来是为了在
 /// 没有 libmpv / 没有窗口通道的测试里，用 spy 证明 Android 分支不会去调
@@ -92,6 +94,13 @@ Future<void> applyPlayerOrientation({
         : const [DeviceOrientation.portraitUp],
   );
 }
+
+/// Esc 在播放页的层级：面板在前、播放页在后。与 Android/TV 系统返回键
+/// 统一「先关最上层」的直觉，但不复用 shell 的返回回调（它由 PopScope 管）。
+enum PlayerEscapeTarget { panel, player }
+
+PlayerEscapeTarget playerEscapeTarget({required bool panelOpen}) =>
+    panelOpen ? PlayerEscapeTarget.panel : PlayerEscapeTarget.player;
 
 /// 弹幕的初始状态只由设置页的「默认显示弹幕」决定。
 /// 抽成顶层函数是为了在没有 libmpv 的测试环境里也能验证这条接线。
@@ -1725,8 +1734,8 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// 滚轮调音量：向上滚 +5，向下滚 -5，夹在 mpv 的 0-150 里。
   ///
-  /// 音量本来有一根底栏滑杆，原版没有那根滑杆，所以它挪到了滚轮上——音量是
-  /// 边看边试的，挪进设置页反而更难用。真实值仍然跟着设置存。
+  /// 音量有四个并存入口：画面滚轮（这里）、底栏滑杆（PlayerBar）、方向键
+  /// 上下、触屏纵滑。都写回同一个 mpv 音量值、跟着设置持久化，不互相冲突。
   void _nudgeVolume(double dy, {double step = wheelVolumeStep}) {
     final next = steppedVolume(_volume, dy, step: step);
     if (next == _volume) return;
@@ -1836,13 +1845,30 @@ class _PlayerPageState extends State<PlayerPage> {
       miniWindowKey: widget.miniWindowKey,
     ).entries)
       entry.key: () => _runShortcut(entry.value),
+    // Esc 不属于播放动作，但播放页是覆盖层：shell 的 Esc 只关搜索，
+    // 这里不接就会按了没反应。面板开着先收面板，否则退出播放页。
+    const SingleActivator(LogicalKeyboardKey.escape): _handleEscape,
     // 焦点在播放页时 shell 的老板键绑定收不到热键，必须在这一层也接一份，
-    // 复用 shell 传下来的同一个回调（fire 暂停 + minimize 藏窗）。
+    // 复用 shell 传下来的同一个回调（fire 暂停 + 有窗口能力才 minimize）。
     // 播放页存在即持有焦点，两个绑定互斥，不会重复触发。
     if (widget.onBossKey != null)
       (widget.bossActivator ?? bossKeyActivator): () =>
           widget.onBossKey!.call(),
   };
+
+  void _handleEscape() {
+    switch (playerEscapeTarget(panelOpen: _panel != null)) {
+      case PlayerEscapeTarget.panel:
+        _closePanels();
+      case PlayerEscapeTarget.player:
+        final close = widget.onClose;
+        if (close != null) {
+          close();
+        } else {
+          Navigator.of(context).maybePop();
+        }
+    }
+  }
 
   void _togglePlay() {
     if (_playing) {
@@ -2017,6 +2043,10 @@ class _PlayerPageState extends State<PlayerPage> {
     // 用户就只剩下「重试 / 下一集」，连返回都摸不到。失败时把常驻控件
     // 钉回来，等下一集真正开了（duration 到了会清掉 _openError）再恢复自动隐藏。
     final chromeVisible = _controlsVisible || _openError != null;
+    // 平台能力快照：一次判定，全 build 复用。取代散落的 !Platform.isAndroid
+    // 排除式判断，iOS/Web 不再被误当成有 window_manager 的桌面端。
+    final platform = detectLcbPlatform();
+    final windowing = platform.windowManagement;
     // 播放页盖在 shell 之上，焦点必须落在这里，方向键才不会被 shell 的
     // Ctrl+K / Esc 绑定吃掉。这里用显式 requestFocus（initState 里）而不是
     // autofocus：shell 与 player 同属一个 FocusScope，而 autofocus 每个 Scope
@@ -2076,29 +2106,29 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ),
             ),
-          // A single full-surface tap layer toggles the controls; it sits under
-          // the bars so the bars' own buttons still win the hit test. The wheel
-          // rides on top of it: 底栏那根音量滑杆原版没有，音量改由「在画面上
-          // 滚」来调，滚一下 5%。
+          // 整屏手势层，压在控制条之下（按钮仍优先命中）。音量有四个入口：
+          // 画面滚轮（一格 5%）、底栏滑杆、方向键上下、触屏纵滑；滚轮在有
+          // 滚轮/触控板的平台注册，触屏设备本来就不会收到滚轮事件。
           Positioned.fill(
             child: PictureGestureArea(
               onTap: _toggleControls,
-              onScroll: _nudgeVolume,
-              // 桌面无边框窗口：画面拖拽移动窗口，双击切全屏；纵滑调参和
-              // 长按倍速是手机手势，桌面端一律不注册，避免拖窗口时误触发。
-              desktop: playerDesktopWindowing(),
-              onPanStart: playerDesktopWindowing()
+              onScroll: platform.wheelVolume ? _nudgeVolume : (_) {},
+              // 桌面无边框窗口：画面拖拽移动窗口；纵滑调参与长按倍速是触屏
+              // 手势，桌面端一律不注册，避免拖窗口时误触发。
+              desktop: windowing,
+              onPanStart: windowing
                   ? () => windowManager.startDragging()
                   : null,
-              onVerticalDrag: playerDesktopWindowing() ? null : _onVerticalDrag,
-              // 小窗时双击一律还原；桌面普通态双击切全屏。
-              onDoubleTap: _miniWindow
-                  ? _toggleMiniWindow
-                  : (playerDesktopWindowing() ? _toggleFullScreen : null),
-              onLongPressStart: playerDesktopWindowing()
-                  ? () {}
-                  : _beginLongPressRate,
-              onLongPressEnd: playerDesktopWindowing() ? () {} : _endLongPressRate,
+              onVerticalDrag:
+                  platform.touchGestures ? _onVerticalDrag : null,
+              // 双击全平台对称：小窗态还原，普通态切全屏。桌面切窗口边框，
+              // 移动端切系统栏并锁横屏；小窗只有桌面才有。
+              onDoubleTap:
+                  _miniWindow ? _toggleMiniWindow : _toggleFullScreen,
+              onLongPressStart:
+                  platform.touchGestures ? _beginLongPressRate : () {},
+              onLongPressEnd:
+                  platform.touchGestures ? _endLongPressRate : () {},
             ),
           ),
           // 打不开的时候把原因和能做的动作摆在画面中间；控制条仍在上面一层，
@@ -2183,19 +2213,18 @@ class _PlayerPageState extends State<PlayerPage> {
               onComments: _showComments,
               onDiagnose: _showDiagnose,
               maximized: _maximized,
-              windowing: playerDesktopWindowing(),
-              onDragWindow: playerDesktopWindowing()
+              windowing: windowing,
+              onDragWindow: windowing
                   ? () => windowManager.startDragging()
                   : null,
-              onToggleFullScreen: playerDesktopWindowing()
-                  ? () async {
-                      if (_miniWindow) {
-                        await _toggleMiniWindow();
-                      } else {
-                        await _toggleFullScreen();
-                      }
-                    }
-                  : null,
+              // 标题区双击全平台对称：小窗还原，否则切全屏。与画面双击一致。
+              onToggleFullScreen: () async {
+                if (_miniWindow) {
+                  await _toggleMiniWindow();
+                } else {
+                  await _toggleFullScreen();
+                }
+              },
             ),
           ),
           // 常驻信息浮层：选中的信息钉在画面右上角，不随操作菜单隐藏（原版
@@ -2481,7 +2510,7 @@ class _TopBar extends StatelessWidget {
   /// 桌面端拖动标题区移动无边框窗口；手机端为 null，标题不拦截手势。
   final VoidCallback? onDragWindow;
 
-  /// 桌面端双击标题区切全屏；手机端为 null。
+  /// 双击标题区切全屏 / 还原小窗，全平台对称（移动端走系统栏+转向）。
   final VoidCallback? onToggleFullScreen;
 
   @override
@@ -2518,7 +2547,8 @@ class _TopBar extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   // 桌面标题区即窗口拖动把手；手机端不注册，避免吃掉点击。
                   onPanStart: onDragWindow == null ? null : (_) => onDragWindow!(),
-                  onDoubleTap: onDragWindow == null ? null : onToggleFullScreen,
+                  // 双击切全屏全平台对称，不依赖能否拖窗。
+                  onDoubleTap: onToggleFullScreen,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxWidth: phone ? double.infinity : 480,

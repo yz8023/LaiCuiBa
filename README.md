@@ -7,7 +7,7 @@ A from-scratch Flutter reimplementation of BieCuiLe 1.0.6 (Windows), built to
 keep the look and navigation you know while fixing the playback failures the
 original cannot escape.
 
-[![CI](https://github.com/zhujinrun/LaiCuiBa/actions/workflows/ci.yml/badge.svg)](https://github.com/zhujinrun/LaiCuiBa/actions/workflows/ci.yml) ![Flutter](https://img.shields.io/badge/Flutter-3.44.9-02569B?logo=flutter) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-lightgrey) ![Tests](https://img.shields.io/badge/tests-1331%20passing-brightgreen) ![Version](https://img.shields.io/badge/version-0.4.3-blue) ![License](https://img.shields.io/badge/license-MIT-blue)
+[![CI](https://github.com/zhujinrun/LaiCuiBa/actions/workflows/ci.yml/badge.svg)](https://github.com/zhujinrun/LaiCuiBa/actions/workflows/ci.yml) ![Flutter](https://img.shields.io/badge/Flutter-3.44.9-02569B?logo=flutter) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-lightgrey) ![Tests](https://img.shields.io/badge/tests-1354%20passing-brightgreen) ![Version](https://img.shields.io/badge/version-0.4.3-blue) ![License](https://img.shields.io/badge/license-MIT-blue)
 
 ![LaiCuiBa home — carousel, continue watching, live categories](docs/screenshots/home.jpg)
 

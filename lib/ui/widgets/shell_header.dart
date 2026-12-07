@@ -1,15 +1,16 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/app_info.dart';
+import '../../core/platform_info.dart';
 import '../../core/theme.dart';
 
-/// `window_manager` has no Android implementation; calling it throws
-/// MissingPluginException. Top-level and injectable so the platform split can
-/// be proven in widget tests, where `Platform.isAndroid` is always false.
-bool shellWindowingOnDesktop() => !Platform.isAndroid;
+/// `window_manager` has implementations only on desktop (Windows/macOS/Linux);
+/// on Android/iOS/Web it throws MissingPluginException. Delegate to the shared
+/// capability whitelist so the shell and the player judge the same platform
+/// identically, instead of the old `!Platform.isAndroid` which treated iOS/Web
+/// as desktop. Kept as a top-level function for widget-test injection.
+bool shellWindowingOnDesktop() => detectLcbPlatform().windowManagement;
 
 /// The single 60px strip at the top of the window.
 ///

@@ -15,7 +15,8 @@ import 'package:lai_cui_ba/services/player/keyboard_shortcuts.dart';
 class _PlayerHarness extends StatefulWidget {
   final List<PlayerShortcut> hits;
   final VoidCallback? onBossKey;
-  const _PlayerHarness({required this.hits, this.onBossKey});
+  final VoidCallback? onEscape;
+  const _PlayerHarness({required this.hits, this.onBossKey, this.onEscape});
 
   @override
   State<_PlayerHarness> createState() => _PlayerHarnessState();
@@ -66,6 +67,9 @@ class _PlayerHarnessState extends State<_PlayerHarness> {
                 bindings: {
                   for (final e in playerShortcutBindings.entries)
                     e.key: () => widget.hits.add(e.value),
+                  if (widget.onEscape != null)
+                    const SingleActivator(LogicalKeyboardKey.escape):
+                        widget.onEscape!,
                   if (widget.onBossKey != null)
                     bossKeyActivator: widget.onBossKey!,
                 },
@@ -104,12 +108,32 @@ void main() {
       (LogicalKeyboardKey.arrowLeft, PlayerShortcut.seekBack),
       (LogicalKeyboardKey.arrowRight, PlayerShortcut.seekForward),
       (LogicalKeyboardKey.space, PlayerShortcut.togglePlay),
+      (LogicalKeyboardKey.select, PlayerShortcut.togglePlay),
     ]) {
       await tester.sendKeyEvent(key);
       await tester.pump();
       expect(hits, contains(expected), reason: '$key 应命中 $expected');
     }
-    expect(hits, hasLength(5));
+    expect(hits, hasLength(6));
+  });
+
+  testWidgets('Esc 在播放页走覆盖层退出，不落进播放动作', (tester) async {
+    var escapes = 0;
+    final hits = <PlayerShortcut>[];
+    await tester.pumpWidget(_PlayerHarness(
+      hits: hits,
+      onEscape: () => escapes++,
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'LcbPlayer');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+
+    expect(escapes, 1, reason: '播放页覆盖时 Esc 必须接住');
+    expect(hits, isEmpty, reason: 'Esc 不是播放动作');
   });
 
   testWidgets('焦点在播放页时 Ctrl+Alt+H 仍命中老板键，不触发播放动作',
@@ -133,7 +157,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
 
     expect(boss, 1, reason: '播放页持有焦点时老板键必须照样生效');
-    expect(hits, isEmpty, reason: 'Ctrl+Alt+H 不该落到播放页五个动作');
+    expect(hits, isEmpty, reason: 'Ctrl+Alt+H 不该落到播放页动作');
   });
 
   testWidgets('Ctrl+Alt+H 命中 shell 的老板键，不触发播放动作', (tester) async {

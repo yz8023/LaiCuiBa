@@ -454,6 +454,45 @@ js 宿主有两处绕不过去的工程问题，都不是「加个分支」能�
 ### Phase 3 — 播放链路
 `media_kit` + libmpv。**必须规避原版的三类 bug**，见下节。
 
+#### 平台能力与交互契约（2026-12-07）
+
+播放页的平台分派收口在 `lib/core/platform_info.dart` 的 `LcbPlatform` 枚举 +
+`LcbPlatformCapabilities`，逐平台**白名单声明能力**，取代旧的 `!Platform.isAndroid`
+排除式判断（它会把 iOS/Web/Fuchsia 也当成有 `window_manager` 的桌面端，一调用就抛
+`MissingPluginException`）。`playerDesktopWindowing()` 保留为兼容代理，返回
+`detectLcbPlatform().windowManagement`。测试缝 `debugPlatformOverride` 可注入任意平台，
+旧的 `debugMobilePlatformOverride` 桥接为 android/windows。
+
+| 能力 | Windows / macOS / Linux | Android（手机 + TV） | iOS | Web / Fuchsia / unknown |
+| --- | --- | --- | --- | --- |
+| 拖窗 / 最大化 / 小窗 / 无边框全屏 | ✅ `window_manager` | ❌ | ❌ | ❌ |
+| 全屏方式 | 改窗口边框 | 隐藏系统栏 + 锁横屏 | 同左 | 无窗口能力，走系统栏分支 |
+| 画面纵滑调音量/亮度、长按倍速 | ❌（改为拖窗） | ✅ 触屏 | ✅ | ❌ 保守 |
+| 滚轮调音量 | ✅ | ❌ | ❌ | Web ✅ / 其余保守 |
+| 键盘快捷键（含遥控器） | ✅ | ✅ | ✅ | ✅ |
+| 双击画面/标题 | 切全屏 / 小窗还原 | 切全屏（系统栏+转向） | 同左 | 走系统栏分支 |
+
+要点：
+- **双击全平台对称**：小窗态还原、普通态切全屏；桌面切窗口边框，移动端切系统栏+转向。
+  此前 Android 普通态双击不注册，现补齐。
+- **音量四入口并存**：画面滚轮、底栏滑杆、方向键上下、触屏纵滑，都写回同一个 mpv
+  音量值并持久化，不互相冲突。
+- **Android TV**：与手机同是 `Platform.isAndroid`，项目无 TV 硬件检测（manifest 无
+  LEANBACK、无 `FEATURE_TELEVISION` MethodChannel），不另设 `tv` 枚举（会是死代码）。
+  TV 无触屏，纵滑/长按注册也不触发；其交互走键盘快捷键——遥控器发的是同一个
+  `LogicalKeyboardKey`（方向键调音量/进度，OK 键 `select` 播放暂停），与 `RemoteFocusable`
+  焦点导航共用。紫框在 Android 常亮正是为此（`focus_ring.dart`）。`enter` 刻意不绑，
+  避免抢走播放页面板里的输入框。
+- **Esc 层级**：面板开着先收面板，再按退出播放页。shell 的 Esc 只关搜索，播放页覆盖时
+  由自己接住，不留「按了没反应」。
+- **老板键**：暂停在所有平台都发生；最小化只在 `windowManagement` 平台执行，移动端 / TV
+  接外接键盘按老板键不会再误调 `windowManager`。
+- **页面滚动**：所有页面继续隐藏滚动条——它和鼠标滚轮一样依赖指针，却占画面，并不能
+  解决「不用鼠标也能往下看」。`PageUp` / `PageDown` 由 shell 内容区监听接住，按视口
+  80% 翻一屏；`ui/widgets/page_scroll.dart` 从页面区域找首个滚动容器，所以 10 处页面
+  不需要各自塞 `ScrollController`。焦点在输入框、弹窗或播放页时返回 `ignored`，按键
+  继续冒泡给输入框自己的文本编辑快捷键；方向键仍归焦点导航，TV 行为不变。
+
 #### 已落地：`PlaybackClock`（2026-11-21）
 
 `lib/services/playback_clock.dart` 把「播放器说它在 X、总长 Y」翻译成「seek 到 Z，或者什么都别做」。
@@ -658,7 +697,7 @@ ExoPlayer 下显示 --」；迷你进度条「画面最底下一条线：蓝色�
   MPV / ExoPlayer / MDK，只把 MPV 标记为选中，另外两项写明平台限制——**不引入
   `playerKernel` 选择字段**，因为除了 mpv 没有第二个能真正解码的内核，写入一个只存不用的
   偏好就是假开关。ijkplayer / exoplayer 要真接，得另起一条原生播放器的工程线。
-- 上下滑动调亮度/音量的真实手势；长按倍速的设置项已落地但手势未接。
+- 上下滑动调亮度/音量、长按临时倍速的真实手势均已接（触屏端）；桌面端改为拖窗，不注册调参手势。
 - 投屏 / 全屏 / 小窗 / 锁屏 / 截图的平台实现已落地入口，部分行为仍待真机验收。
 - 字幕网站、AI 翻译、弹幕源的入口与设置已落地；字体导入与 PGS/VobSub 提示仍缺。
 - 弹幕 LogVar 插件、视频自带弹幕、本地 `.xml/.json` 仍缺。

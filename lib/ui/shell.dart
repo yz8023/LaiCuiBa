@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:window_manager/window_manager.dart';
 
 import '../core/detail_nav.dart';
 import '../core/nav.dart';
+import '../core/platform_info.dart';
 import '../core/resources_state.dart';
 import '../core/search_state.dart';
 import '../core/store_scope.dart';
@@ -41,6 +42,7 @@ import 'widgets/shell_header.dart';
 import 'widgets/shell_bottom_nav.dart';
 import 'widgets/remote_nav_focus.dart';
 import 'widgets/remote_focusable.dart';
+import 'widgets/page_scroll.dart';
 import 'widgets/add_source_menu.dart';
 import 'widgets/source_dialogs.dart';
 import 'widgets/source_switch_dialog.dart';
@@ -181,6 +183,10 @@ class _ShellState extends State<Shell> {
     onActivate: (i) => _select(shellNavItems[i].$3),
   );
 
+  /// 页面内容区。翻页键从这棵树里找当前页的滚动容器；播放器是它的兄弟节点，
+  /// 不在树里，所以播放时按 PageUp/PageDown 不会滚到背后的页面。
+  final _pageScrollKey = GlobalKey();
+
   static const _titles = {
     LcbPage.home: '首页',
     LcbPage.resources: '资源',
@@ -229,11 +235,15 @@ class _ShellState extends State<Shell> {
     super.dispose();
   }
 
-  /// 老板键：应用内热键，先让播放器停住，再最小化窗口。回来时点任务栏图标，
-  /// 播放页保持暂停，由用户点播放继续——窗口藏起来后收不到第二次按键。
+  /// 老板键：应用内热键，先让播放器停住，有窗口能力才最小化窗口。
+  /// 回来时点任务栏图标，播放页保持暂停，由用户点播放继续——窗口藏起来后
+  /// 收不到第二次按键。移动端 / TV 没有 window_manager，只做暂停。
   void _triggerBossKey() {
-    _bossKey.fire();
-    windowManager.minimize();
+    unawaited(triggerBossKey(
+      canMinimizeWindow: detectLcbPlatform().windowManagement,
+      onPause: _bossKey.fire,
+      onMinimize: windowManager.minimize,
+    ));
   }
 
   void _select(LcbPage page, {String? settingsSub}) {
@@ -889,6 +899,24 @@ class _ShellState extends State<Shell> {
     }
   }
 
+  /// PageUp/PageDown 只滚内容区：方向键仍归焦点导航，不在这里接。
+  ///
+  /// 用 Focus.onKeyEvent 而不是 CallbackShortcuts：后者一旦绑定就吞掉按键，
+  /// 输入框里的 PageUp/PageDown 会失效。这里在门控不过时返回 ignored，让
+  /// 事件继续冒泡给输入框自己的文本编辑快捷键。
+  KeyEventResult _onPageScrollKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final down = event.logicalKey == LogicalKeyboardKey.pageDown;
+    final up = event.logicalKey == LogicalKeyboardKey.pageUp;
+    if (!down && !up) return KeyEventResult.ignored;
+    final context = _pageScrollKey.currentContext;
+    if (context == null || !pageScrollAllowed(blocked: _player != null)) {
+      return KeyEventResult.ignored;
+    }
+    unawaited(scrollPageBy(context, down: down, blocked: false));
+    return KeyEventResult.handled;
+  }
+
   /// 兼容模式列表里给人看的视频名：带上集号，同一部剧的不同集不会混成一条。
   String _codecLabel(_PlayerSession player) {
     final index = player.episodeIndex;
@@ -1081,57 +1109,63 @@ class _ShellState extends State<Shell> {
                         },
                       },
                       child: Focus(
-                        autofocus: true,
-                        child: Column(
-                          children: [
-                            ShellHeader(
-                              compact: compact,
-                              content: _HeaderContent(
-                                page: _page,
-                                detail: _detail != null,
-                                onOpenSearch: _openSearch,
-                                onCloseSearch: _closeSearch,
-                                onSelectPage: _select,
-                                onOpenBrowse: _openBrowse,
-                                browseOpen: _homeBrowseOpen,
-                                grid: _grid != null,
-                                resources: _resources,
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onKeyEvent: _onPageScrollKey,
+                        child: Focus(
+                          autofocus: true,
+                          child: Column(
+                            children: [
+                              ShellHeader(
                                 compact: compact,
-                                onScraped: _refreshAfterScrape,
+                                content: _HeaderContent(
+                                  page: _page,
+                                  detail: _detail != null,
+                                  onOpenSearch: _openSearch,
+                                  onCloseSearch: _closeSearch,
+                                  onSelectPage: _select,
+                                  onOpenBrowse: _openBrowse,
+                                  browseOpen: _homeBrowseOpen,
+                                  grid: _grid != null,
+                                  resources: _resources,
+                                  compact: compact,
+                                  onScraped: _refreshAfterScrape,
+                                ),
                               ),
-                            ),
-                            Expanded(
-                              child: Row(
-                                // Stretch, otherwise a page whose content is
-                                // shorter than the viewport (the detail page)
-                                // gets centred and floats down.
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (!compact)
-                                    _Sidebar(
-                                      current: _page,
-                                      onSelect: _select,
-                                      navFocus: _navFocus,
+                              Expanded(
+                                child: Row(
+                                  // Stretch, otherwise a page whose content is
+                                  // shorter than the viewport (the detail page)
+                                  // gets centred and floats down.
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (!compact)
+                                      _Sidebar(
+                                        current: _page,
+                                        onSelect: _select,
+                                        navFocus: _navFocus,
+                                      ),
+                                    Expanded(
+                                      key: _pageScrollKey,
+                                      child: Builder(
+                                        // Detail wins over search: tapping a result
+                                        // opens the detail page while the search
+                                        // stays open, so going back returns to the
+                                        // results.
+                                        builder: (ctx) => _detail != null
+                                            ? _body()
+                                            : (LcbSearchScope.of(ctx).isOpen
+                                                  ? const SearchPage()
+                                                  : _body()),
+                                      ),
                                     ),
-                                  Expanded(
-                                    child: Builder(
-                                      // Detail wins over search: tapping a result
-                                      // opens the detail page while the search
-                                      // stays open, so going back returns to the
-                                      // results.
-                                      builder: (ctx) => _detail != null
-                                          ? _body()
-                                          : (LcbSearchScope.of(ctx).isOpen
-                                                ? const SearchPage()
-                                                : _body()),
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            if (compact)
-                              ShellBottomNav(current: _page, onSelect: _select),
-                          ],
+                              if (compact)
+                                ShellBottomNav(current: _page, onSelect: _select),
+                            ],
+                          ),
                         ),
                       ),
                     ),

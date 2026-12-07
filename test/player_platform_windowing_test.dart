@@ -122,6 +122,19 @@ void main() {
     ], reason: '桌面不能跟着播放页转屏');
   });
 
+  test('Esc 先收面板再关播放页', () {
+    expect(
+      playerEscapeTarget(panelOpen: true),
+      PlayerEscapeTarget.panel,
+      reason: '面板开着时 Esc 只收面板',
+    );
+    expect(
+      playerEscapeTarget(panelOpen: false),
+      PlayerEscapeTarget.player,
+      reason: '没有面板时 Esc 关闭播放页',
+    );
+  });
+
   testWidgets('底栏画中画按钮：桌面回调在时显示，Android 传 null 则不摆',
       (tester) async {
     await _wide(tester);
