@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../core/store_scope.dart';
@@ -166,11 +167,55 @@ class _HomeBrowseBarState extends State<HomeBrowseBar> {
       );
     }
     if (_error != null) {
+      // Same compact card as the home page's stale-rails note: a bare grey
+      // sentence here read like a rendering bug instead of a failed request.
+      // A load failure can be retried; a source that answered with no classes
+      // cannot, so only the former gets the button.
+      final gutter = LcbMetrics.pagePaddingFor(MediaQuery.sizeOf(context).width);
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text(
-          _error!,
-          style: const TextStyle(fontSize: 12.5, color: LcbColors.settingsQuiet),
+        padding: EdgeInsets.fromLTRB(gutter, 20, gutter, 8),
+        child: Container(
+          key: const ValueKey('home-browse-error'),
+          padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
+          decoration: BoxDecoration(
+            color: LcbColors.card,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                CupertinoIcons.exclamationmark_circle,
+                size: 15,
+                color: LcbColors.textTertiary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _error!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: LcbColors.textSecondary,
+                  ),
+                ),
+              ),
+              if (_home == null)
+                TextButton(
+                  key: const ValueKey('home-browse-retry'),
+                  onPressed: _load,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    '重试',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+            ],
+          ),
         ),
       );
     }

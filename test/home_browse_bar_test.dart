@@ -115,18 +115,49 @@ void main() {
     expect(picks.last.filters, isEmpty);
   });
 
-  testWidgets('源没答上来时照实说，不画空筛选行', (tester) async {
-    await tester.pumpWidget(bar(() async => null));
+  testWidgets('源没答上来时用首页同款卡片提示，可重试且不画空筛选行',
+      (tester) async {
+    var calls = 0;
+    Future<SpiderHome?> load() async {
+      calls++;
+      return calls == 1 ? null : home;
+    }
+
+    await tester.pumpWidget(bar(load));
     await tester.pumpAndSettle();
     expect(find.text('这个平台没有答上来'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-browse-label')), findsNothing);
+
+    final card = tester.widget<Container>(
+      find.byKey(const ValueKey('home-browse-error')),
+    );
+    final decoration = card.decoration! as BoxDecoration;
+    expect(decoration.color, LcbColors.card);
+    expect(decoration.borderRadius, BorderRadius.circular(10));
+    expect(
+      tester
+          .widget<Icon>(find.descendant(
+            of: find.byKey(const ValueKey('home-browse-error')),
+            matching: find.byType(Icon),
+          ))
+          .icon,
+      CupertinoIcons.exclamationmark_circle,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('home-browse-retry')));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.byKey(const ValueKey('home-browse-label')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-browse-error')), findsNothing);
   });
 
-  testWidgets('源没有分类时照实说，不画空筛选行', (tester) async {
+  testWidgets('源没有分类时照实说，不画空筛选行也不给无效重试', (tester) async {
     await tester.pumpWidget(bar(() async => const SpiderHome(classes: [])));
     await tester.pumpAndSettle();
     expect(find.text('当前平台没有可浏览的分类'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-browse-label')), findsNothing);
+    expect(find.byKey(const ValueKey('home-browse-error')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-browse-retry')), findsNothing);
   });
 
   testWidgets('点分类后保留筛选行，并显示该分类的大标题', (tester) async {
