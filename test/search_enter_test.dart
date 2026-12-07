@@ -61,4 +61,121 @@ void main() {
     );
     expect(search.isOpen, isTrue);
   });
+
+  testWidgets('Ctrl+K reopens search after cancelling back to home', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1920, 1040);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    await tester.pumpWidget(LcbApp(store: store));
+    await tester.pump(const Duration(milliseconds: 900));
+
+    Future<void> ctrlK() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    await ctrlK();
+    expect(find.text('取消'), findsOneWidget, reason: 'first Ctrl+K opens');
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('取消'), findsNothing, reason: 'cancel closes search');
+
+    await ctrlK();
+    expect(
+      find.text('取消'),
+      findsOneWidget,
+      reason: 'second Ctrl+K must reopen after returning home',
+    );
+  });
+
+  testWidgets('Ctrl+K reopens search after leaving via sidebar', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1040);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    await tester.pumpWidget(LcbApp(store: store));
+    await tester.pump(const Duration(milliseconds: 900));
+
+    Future<void> ctrlK() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    await ctrlK();
+    expect(find.text('取消'), findsOneWidget);
+
+    await tester.tap(find.text('资源').last);
+    await tester.pumpAndSettle();
+    expect(find.text('取消'), findsNothing);
+
+    await ctrlK();
+    expect(
+      find.text('取消'),
+      findsOneWidget,
+      reason: 'sidebar navigation must not strand keyboard shortcuts',
+    );
+  });
+
+  testWidgets('PageDown still scrolls after closing search', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1040);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    await tester.pumpWidget(LcbApp(store: store));
+    await tester.pump(const Duration(milliseconds: 900));
+
+    // 设置页内容溢出，翻页键才有东西可滚。
+    await tester.tap(find.text('设置').last);
+    await tester.pumpAndSettle();
+
+    double scrolledPixels() {
+      final states = find
+          .byType(Scrollable)
+          .evaluate()
+          .whereType<StatefulElement>()
+          .map((e) => e.state as ScrollableState);
+      for (final st in states) {
+        if (st.position.maxScrollExtent > st.position.minScrollExtent) {
+          return st.position.pixels;
+        }
+      }
+      return -1;
+    }
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(scrolledPixels(), greaterThan(0), reason: 'first PageDown scrolls');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(
+      scrolledPixels(),
+      greaterThan(0),
+      reason: 'PageDown must still reach shell after closing search',
+    );
+  });
 }

@@ -86,6 +86,11 @@ class _ShellState extends State<Shell> {
   LcbPage _page = LcbPage.home;
   final _header = LcbPageHeader('首页');
 
+  /// 搜索框卸载后把焦点接回这里。Ctrl+K / Esc 绑在子树里的
+  /// CallbackShortcuts 上，焦点一旦退回 root FocusScope 就再也收不到；
+  /// 首次进入靠 autofocus，关闭搜索必须显式归还。
+  final FocusNode _shellFocus = FocusNode();
+
   /// When a page asks to open a specific settings sub-page, remember it until
   /// SettingsPage mounts. Reset on every other navigation so the next ordinary
   /// visit to 设置 still starts at the root list.
@@ -227,6 +232,7 @@ class _ShellState extends State<Shell> {
     RemoteFocusRegistry.focusSidebarCallback = null;
     RemoteFocusRegistry.unregisterSidebar();
     _header.dispose();
+    _shellFocus.dispose();
     _search.dispose();
     _resources.dispose();
     _bossKey.dispose();
@@ -297,6 +303,12 @@ class _ShellState extends State<Shell> {
     if (!_search.isOpen) return;
     setState(() => _search.close());
     _header.reset(_titles[_page]!, showSearch: shellPageShowsSearch(_page));
+    // The field owned search.focus; once it unmounts, focus falls back to the
+    // root scope, outside CallbackShortcuts. Hand it back explicitly so the
+    // next Ctrl+K still reaches the shell.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _shellFocus.requestFocus(),
+    );
   }
 
   /// 手动刮削记下的 TMDB 海报/简介叠加到详情；没刮削过原样返回。
@@ -1115,6 +1127,7 @@ class _ShellState extends State<Shell> {
                         onKeyEvent: _onPageScrollKey,
                         child: Focus(
                           autofocus: true,
+                          focusNode: _shellFocus,
                           child: Column(
                             children: [
                               ShellHeader(
