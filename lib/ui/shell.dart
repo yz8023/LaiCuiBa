@@ -112,6 +112,7 @@ class _ShellState extends State<Shell> {
     realSearchStream: (keyword, {strict = false}) =>
         _store.searchRealStream(keyword, strict: strict),
     canReachSource: () => _store.canSearchReal,
+    unavailableReason: () => _store.searchUnavailableReason,
   );
 
   /// Owns the 资源 page's view mode: grouped / filter row / 多选. The header's

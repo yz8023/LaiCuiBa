@@ -51,6 +51,62 @@ void main() {
     expect(find.byIcon(CupertinoIcons.xmark), findsOneWidget);
   });
 
+  testWidgets('直播源不出现在搜索源列表里，影视源仍可勾选', (tester) async {
+    SharedPreferences.setMockInitialValues({'seeded': true});
+    final store = await AppStore.load();
+    await store.addSource(
+      const SourceInfo(
+        id: 'iptv-test',
+        type: 'live',
+        name: '自家 IPTV',
+        url: 'http://example.com/live.m3u',
+        channelCount: 12,
+      ),
+    );
+    await store.addSource(
+      const SourceInfo(
+        id: 'vod-test',
+        type: 'cat',
+        name: '测试影视源',
+        url: 'http://example.com/cat.json',
+        sites: [SiteInfo(key: 'a', name: '甲站', api: 'a.py')],
+      ),
+    );
+
+    expect(store.searchableSources.map((s) => s.id), contains('vod-test'));
+    expect(store.searchableSources.map((s) => s.id), isNot(contains('iptv-test')));
+
+    await openSheet(tester, store: store);
+    expect(find.text('自家 IPTV'), findsNothing);
+    expect(find.text('测试影视源'), findsOneWidget);
+    // 文案也不能再宣称直播能单独搜索。
+    expect(find.textContaining('直播、网络挂载'), findsNothing);
+  });
+
+  testWidgets('只有直播源时给诚实空态，不摆空的勾选列表', (tester) async {
+    SharedPreferences.setMockInitialValues({'seeded': true});
+    final store = await AppStore.load();
+    await store.addSource(
+      const SourceInfo(
+        id: 'iptv-only',
+        type: 'live',
+        name: '仅有的直播源',
+        url: 'http://example.com/live.m3u',
+        channelCount: 8,
+      ),
+    );
+    expect(store.searchableSources, isEmpty);
+
+    await openSheet(tester, store: store);
+    expect(find.byKey(const ValueKey('search-source-row')), findsNothing);
+    expect(find.text('取消全部'), findsNothing);
+    expect(find.text('还没有可搜索的影视资源'), findsOneWidget);
+    expect(
+      find.text('直播频道不支持按片名搜索，请先添加影视资源。'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('取消全部保留第一个，pill 互斥切换，最后一个源不许取消', (
     tester,
   ) async {

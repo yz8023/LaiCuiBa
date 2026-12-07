@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/search_state.dart';
 import '../models/models.dart';
 import 'catalog_sites.dart';
 import 'cms_source.dart';
@@ -1465,12 +1466,41 @@ class AppStore extends ChangeNotifier {
 
   /// Whether a real search is possible right now: a cat host to run the spider,
   /// a logged-in mount to query, or a stub standing in for either.
-  bool get canSearchReal =>
-      searchStub != null ||
-      (spider != null && _jsSource() != null) ||
-      mountClientOf(currentSource) != null ||
-      cmsSitesOf(currentSource).isNotEmpty ||
-      (scripts != null && scriptSitesOf(currentSource).isNotEmpty);
+  bool get canSearchReal => searchUnavailableReason == SearchUnavailableReason.none;
+
+  /// Why a search cannot reach a source right now, so the page can name the real
+  /// cause instead of always blaming the cat runtime. Checked most-specific
+  /// first: an IPTV list never supports keyword search regardless of runtime;
+  /// a VOD source with no runnable host is the one case the runtime wording
+  /// fits; everything else means the selected source has nothing searchable.
+  SearchUnavailableReason get searchUnavailableReason {
+    if (searchStub != null) return SearchUnavailableReason.none;
+    final source = currentSource;
+
+    // 直播 / IPTV: channels are the whole source, there is no keyword search
+    // to run and no component is missing.
+    if (source != null && source.type == 'live') {
+      return SearchUnavailableReason.liveSource;
+    }
+
+    if (mountClientOf(source) != null) return SearchUnavailableReason.none;
+    if (cmsSitesOf(source).isNotEmpty) return SearchUnavailableReason.none;
+    if (scripts != null && scriptSitesOf(source).isNotEmpty) {
+      return SearchUnavailableReason.none;
+    }
+
+    // A cat / js / tvbox source with a usable address needs the spider host.
+    // Only when that host is actually missing does the runtime wording apply.
+    final js = _jsSource();
+    if (source != null && js != null) {
+      return spider != null
+          ? SearchUnavailableReason.none
+          : SearchUnavailableReason.missingRuntime;
+    }
+
+    // No source at all, or a source with nothing searchable configured.
+    return SearchUnavailableReason.noSites;
+  }
 
   /// The active mount's library, newest first, for the home rails.
   ///
@@ -2412,6 +2442,15 @@ class AppStore extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   List<SourceInfo> get sources => List.unmodifiable(_sources);
+
+  /// Sources that can actually take part in a keyword search.
+  ///
+  /// An IPTV / live list carries channels (`channelCount`) but no sites, so
+  /// ticking it in 「搜索哪些资源」 widens nothing and only suggests a search
+  /// that can never run. [searchUnavailableReason] already treats it as a
+  /// non-search source; keep the picker on the same rule.
+  List<SourceInfo> get searchableSources =>
+      List.unmodifiable(_sources.where((s) => s.type != 'live'));
 
   String? get currentSourceId => _current;
 

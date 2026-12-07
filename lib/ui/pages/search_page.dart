@@ -46,7 +46,9 @@ class SearchPage extends StatelessWidget {
     // "No results" only means something if the query could reach a site. Without
     // the cat host it never left the machine, and saying the sites found nothing
     // would blame the source for a missing component.
-    if (!search.canSearch) return const _SearchUnavailable();
+    if (!search.canSearch) {
+      return _SearchUnavailable(reason: search.searchUnavailableReason);
+    }
     if (outcome.isEmpty) return const _SearchNoResults();
 
     return _Results(search: search, outcome: outcome);
@@ -165,19 +167,22 @@ class _SearchLoading extends StatelessWidget {
   }
 }
 
-/// Shown when the query had nowhere to go: the cat host is not installed, so no
-/// site was asked and there is no result set to report.
+/// Shown when the query had nowhere to go. The wording follows the real cause:
+/// an IPTV list never had a keyword search, an empty VOD source has no site to
+/// ask, and only a genuinely missing cat host is reported as a missing runtime.
 class _SearchUnavailable extends StatelessWidget {
-  const _SearchUnavailable();
+  const _SearchUnavailable({required this.reason});
+
+  final SearchUnavailableReason reason;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
+    return Padding(
       padding: _bodyPadding,
       child: _CenteredNote(
         icon: CupertinoIcons.exclamationmark_circle,
-        title: '暂时无法搜索',
-        subtitle: '本机缺少猫源运行时，搜索需要它把关键词发到站点。',
+        title: reason.title,
+        subtitle: reason.subtitle,
       ),
     );
   }

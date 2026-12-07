@@ -7,6 +7,47 @@ import '../services/demo_data.dart';
 import '../services/search.dart';
 import '../services/spider_session.dart';
 
+/// Why a committed query cannot reach a source. Kept separate from the boolean
+/// [LcbSearch.canSearch] because "search is unavailable" has more than one
+/// cause, and blaming the missing runtime for an IPTV list (which never had a
+/// keyword search) sends the user looking for a component that is not broken.
+enum SearchUnavailableReason {
+  /// The active source is an IPTV / live list. Channels have no keyword search
+  /// by design; this is not a missing component.
+  liveSource,
+
+  /// The active source needs a host runtime (cat/spider or a script host) that
+  /// is not wired up. This is the only case the original "missing runtime"
+  /// wording actually describes.
+  missingRuntime,
+
+  /// A VOD source is selected but has nothing searchable: no configured site,
+  /// a mount that is not logged in, a CMS source with no site, etc.
+  noSites,
+
+  /// Search can run; exposed so callers need no null special case.
+  none,
+}
+
+/// User-facing copy for each [SearchUnavailableReason], so the decision and
+/// the wording stay together and the page cannot pair the wrong text with a
+/// reason.
+extension SearchUnavailableText on SearchUnavailableReason {
+  String get title => switch (this) {
+    SearchUnavailableReason.liveSource => '直播源不支持搜索',
+    _ => '暂时无法搜索',
+  };
+
+  String get subtitle => switch (this) {
+    SearchUnavailableReason.liveSource =>
+      '当前选中的是 IPTV 直播源，直播频道不支持按片名搜索。请切换到影视资源后再搜索。',
+    SearchUnavailableReason.noSites =>
+      '当前资源没有可搜索的平台，请先在资源管理里配置，或换一个资源再搜索。',
+    // Original wording, kept for the one case it really describes.
+    _ => '本机缺少猫源运行时，搜索需要它把关键词发到站点。',
+  };
+}
+
 /// State behind the 搜索 mode: whether it is open, what has been typed, whether
 /// the query has been committed, and the 严格 toggle.
 ///
@@ -23,12 +64,18 @@ class LcbSearch extends ChangeNotifier {
     this.sitesProvider,
     this.realSearchStream,
     this.canReachSource,
+    this.unavailableReason,
   });
 
   /// Answers "can this query reach a site right now". The store's answer moves
   /// when the active source changes, so it is a callback rather than a value
   /// read once at construction.
   final bool Function()? canReachSource;
+
+  /// Why the query cannot reach a site. Injected alongside [canReachSource] so
+  /// the page can name the real cause (IPTV list, missing runtime, empty
+  /// source) instead of always blaming the cat runtime.
+  final SearchUnavailableReason Function()? unavailableReason;
 
   /// Resolves "which sites should this fan out to" from the current selection.
   ///
@@ -108,6 +155,14 @@ class LcbSearch extends ChangeNotifier {
   /// without the cat host, where "no results" would be a lie: the search never
   /// left the machine.
   bool get canSearch => canReachSource?.call() ?? realSearchStream != null;
+
+  /// The reason to show when [canSearch] is false. Falls back to the original
+  /// "missing runtime" wording when no store callback is injected, which keeps
+  /// standalone callers (and tests) honest without a second decision tree.
+  SearchUnavailableReason get searchUnavailableReason {
+    if (canSearch) return SearchUnavailableReason.none;
+    return unavailableReason?.call() ?? SearchUnavailableReason.missingRuntime;
+  }
 
   /// Results for the committed query. Replaced in place once the real search
   /// lands; empty until the first commit.

@@ -22,8 +22,12 @@ Future<void> showSearchSourcesSheet(BuildContext context) {
   return showRemoteDialog<void>(
     context: context,
     barrierColor: const Color(0x78000000),
-    builder: (_) =>
-        _SearchSourcesDialog(search: search, sources: store.sources),
+    // 直播源没有站点、也不走关键词搜索，放进这个「勾选参与搜索」的列表只会
+    // 给用户一个无效选项；store 里已有统一的可搜索源判定，这里只读结果。
+    builder: (_) => _SearchSourcesDialog(
+      search: search,
+      sources: store.searchableSources,
+    ),
   );
 }
 
@@ -76,29 +80,33 @@ class _SearchSourcesDialog extends StatelessWidget {
                   builder: (context, _) => ListView(
                     padding: EdgeInsets.zero,
                     children: [
-                      _ClearAllPill(
-                        allSelected: search.allSourcesSelected(allIds),
-                        onClear: () => search.clearSources(allIds),
-                        onSelectAll: search.selectAllSources,
-                      ),
-                      const SizedBox(height: 20),
-                      for (final source in sources) ...[
-                        _SourceRow(
-                          source: source,
-                          selected: search.isSourceSelected(source.id),
-                          onTap: () => search.toggleSource(source.id, allIds),
+                      if (sources.isEmpty)
+                        const _NoSearchableSources()
+                      else ...[
+                        _ClearAllPill(
+                          allSelected: search.allSourcesSelected(allIds),
+                          onClear: () => search.clearSources(allIds),
+                          onSelectAll: search.selectAllSources,
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 20),
+                        for (final source in sources) ...[
+                          _SourceRow(
+                            source: source,
+                            selected: search.isSourceSelected(source.id),
+                            onTap: () => search.toggleSource(source.id, allIds),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        const SizedBox(height: 2),
+                        const Text(
+                          '点资源加入或取消，可同时选多个，也可以整组全选；网络挂载只能单独搜索。',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.4,
+                            color: LcbColors.settingsQuiet,
+                          ),
+                        ),
                       ],
-                      const SizedBox(height: 2),
-                      const Text(
-                        '点资源加入或取消，可同时选多个，也可以整组全选；直播、网络挂载只能单独搜索。',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.4,
-                          color: LcbColors.settingsQuiet,
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -107,6 +115,36 @@ class _SearchSourcesDialog extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Only IPTV lists are configured: there is nothing a keyword search could hit,
+/// so say so instead of showing an empty pill and a list with no rows.
+class _NoSearchableSources extends StatelessWidget {
+  const _NoSearchableSources();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      children: [
+        SizedBox(height: 150),
+        Icon(CupertinoIcons.tray_2, size: 32, color: LcbColors.settingsQuiet),
+        SizedBox(height: 14),
+        Text(
+          '还没有可搜索的影视资源',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: LcbColors.text,
+          ),
+        ),
+        SizedBox(height: 8),
+        Text(
+          '直播频道不支持按片名搜索，请先添加影视资源。',
+          style: TextStyle(fontSize: 12.5, color: LcbColors.settingsQuiet),
+        ),
+      ],
     );
   }
 }
