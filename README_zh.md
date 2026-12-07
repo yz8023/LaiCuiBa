@@ -5,7 +5,7 @@
 **一个能指向你自己的片源、而且真的能播的媒体客户端。**
 这是从零用 Flutter 重写的「别催了」1.0.6（BieCuiLe，Windows），保留你熟悉的界面与导航，同时修复原版绕不开的播放失败问题。
 
-[![CI](https://github.com/zhujinrun/LaiCuiBa/actions/workflows/ci.yml/badge.svg)](https://github.com/zhujinrun/LaiCuiBa/actions/workflows/ci.yml) ![Flutter](https://img.shields.io/badge/Flutter-3.44.9-02569B?logo=flutter) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-lightgrey) ![Tests](https://img.shields.io/badge/tests-1368%20passing-brightgreen) ![Version](https://img.shields.io/badge/version-0.4.3-blue) ![License](https://img.shields.io/badge/license-MIT-blue)
+[![CI](https://github.com/zhujinrun/LaiCuiBa/actions/workflows/ci.yml/badge.svg)](https://github.com/zhujinrun/LaiCuiBa/actions/workflows/ci.yml) ![Flutter](https://img.shields.io/badge/Flutter-3.44.9-02569B?logo=flutter) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-lightgrey) ![Tests](https://img.shields.io/badge/tests-1371%20passing-brightgreen) ![Version](https://img.shields.io/badge/version-0.4.4-blue) ![License](https://img.shields.io/badge/license-MIT-blue)
 
 ![LaiCuiBa 首页 —— 轮播、继续观看、直播分类](docs/screenshots/home.jpg)
 

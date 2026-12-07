@@ -4,7 +4,7 @@ license: MIT
 homepage: https://github.com/zhujinrun/LaiCuiBa
 repository: https://github.com/zhujinrun/LaiCuiBa
 publish_to: 'none'
-version: 0.4.3+19
+version: 0.4.4+20
 
 # Pinned to the toolchain the original app was built with. Hotfixes inside the
 # same minor are allowed; a new minor must be a deliberate, verified upgrade.
